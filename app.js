@@ -20,12 +20,33 @@ let currentPage = 1;
 async function request(fields, signal) {
   const url = new URL('ajax.php', location.href);
   url.searchParams.set('type', type);
-  const response = await fetch(url, {
-    method: 'POST',
-    body: new URLSearchParams({ type, ...fields }),
-    signal
-  });
-  const result = await response.json();
+  if (location.protocol === 'file:' || location.hostname.endsWith('.github.io')) {
+    throw new Error('Для работы ajax.php откройте проект через Apache с PHP, например через XAMPP.');
+  }
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      body: new URLSearchParams({ type, ...fields }),
+      signal
+    });
+  } catch (failure) {
+    if (signal.aborted) throw failure;
+    throw new Error('Сервер недоступен. Проверьте запуск Apache и порт.');
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error(`Обработчик ajax.php вернул ответ без JSON (HTTP ${response.status}). Проверьте адрес, наличие ajax.php и работу PHP на сервере.`);
+  }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error('Обработчик ajax.php вернул повреждённый JSON. Проверьте журнал ошибок PHP.');
+  }
   if (!response.ok) throw new Error(result.message || 'Ошибка сервера.');
   return result;
 }
@@ -172,4 +193,5 @@ if (dialog) {
   dialog.addEventListener('close', () => detailRequest?.abort());
 }
 search();
+
 
